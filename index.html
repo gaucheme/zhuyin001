@@ -1,0 +1,612 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>注音聲調學習遊戲</title>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang TC', 'Microsoft JhengHei', sans-serif;
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    const ZhuyinGame = () => {
+      const [level, setLevel] = useState(1);
+      const [maxLevel, setMaxLevel] = useState(1);
+      const [questionCount, setQuestionCount] = useState(0);
+      const [lives, setLives] = useState(3);
+      const [score, setScore] = useState(0);
+      const [gameState, setGameState] = useState('start');
+      const [fallingItem, setFallingItem] = useState(null);
+      const [fallPosition, setFallPosition] = useState(0);
+      const [feedback, setFeedback] = useState(null);
+      const [autoPlay, setAutoPlay] = useState(true);
+      const [currentOptions, setCurrentOptions] = useState([]);
+      const [usedQuestions, setUsedQuestions] = useState([]);
+      const [showHint, setShowHint] = useState(false);
+      const [toneStats, setToneStats] = useState({ 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 });
+      const [wrongHistory, setWrongHistory] = useState([]);
+      
+      const audioContextRef = useRef(null);
+      const TONE_NAME = { 1: "一", 2: "二", 3: "三", 4: "四", 5: "輕" };
+
+      const allQuestions = [
+        // Level 1 - Single bopomofo
+        { emoji: '👂', base: 'ㄦ', tone: 3, char: '耳', level: 1 },
+        { emoji: '🐟', base: 'ㄩ', tone: 2, char: '魚', level: 1 },
+        { emoji: '👕', base: 'ㄧ', tone: 1, char: '衣', level: 1 },
+        { emoji: '🍒', base: 'ㄥ', tone: 1, char: '櫻', level: 1 },
+        { emoji: '🔔', base: 'ㄤ', tone: 1, char: '噹', level: 1 },
+        { emoji: '🐦', base: 'ㄥ', tone: 1, char: '鸚', level: 1 },
+        { emoji: '🌊', base: 'ㄤ', tone: 4, char: '浪', level: 1 },
+        { emoji: '👜', base: 'ㄠ', tone: 1, char: '包', level: 1 },
+        { emoji: '🎨', base: 'ㄢ', tone: 2, char: '盤', level: 1 },
+        { emoji: '👄', base: 'ㄣ', tone: 3, char: '吻', level: 1 },
+    
+        // Level 1 continued - more variety
+        { emoji: '🪿', base: 'ㄜ', tone: 2, char: '鵝', level: 1 },
+        { emoji: '🍊', base: 'ㄥ', tone: 4, char: '杏', level: 1 },
+        { emoji: '🎁', base: 'ㄧ', tone: 3, char: '禮', level: 1 },
+        { emoji: '⛵', base: 'ㄢ', tone: 2, char: '帆', level: 1 },
+        // Level 2 - Two-syllable
+        { emoji: '🐴', base: 'ㄇㄚ', tone: 3, char: '馬', level: 2 },
+        { emoji: '🐝', base: 'ㄈㄥ', tone: 1, char: '蜂', level: 2 },
+        { emoji: '🥚', base: 'ㄉㄢ', tone: 4, char: '蛋', level: 2 },
+        { emoji: '🌙', base: 'ㄩㄝ', tone: 4, char: '月', level: 2 },
+        { emoji: '🐸', base: 'ㄨㄚ', tone: 1, char: '蛙', level: 2 },
+        { emoji: '🏔️', base: 'ㄕㄢ', tone: 1, char: '山', level: 2 },
+        { emoji: '🐱', base: 'ㄇㄠ', tone: 1, char: '貓', level: 2 },
+        { emoji: '🐶', base: 'ㄍㄡ', tone: 3, char: '狗', level: 2 },
+        { emoji: '🌳', base: 'ㄕㄨ', tone: 4, char: '樹', level: 2 },
+        { emoji: '🐦', base: 'ㄋㄧㄠ', tone: 3, char: '鳥', level: 2 },
+        { emoji: '🚗', base: 'ㄔㄜ', tone: 1, char: '車', level: 2 },
+        { emoji: '🚪', base: 'ㄇㄣ', tone: 2, char: '門', level: 2 },
+        { emoji: '💡', base: 'ㄉㄥ', tone: 1, char: '燈', level: 2 },
+        { emoji: '🍌', base: 'ㄐㄧㄠ', tone: 1, char: '蕉', level: 2 },
+        { emoji: '⭐', base: 'ㄒㄧㄥ', tone: 1, char: '星', level: 2 },
+        { emoji: '☁️', base: 'ㄩㄣ', tone: 2, char: '雲', level: 2 },
+        { emoji: '🔥', base: 'ㄏㄨㄛ', tone: 3, char: '火', level: 2 },
+        { emoji: '💧', base: 'ㄕㄨㄟ', tone: 3, char: '水', level: 2 },
+        { emoji: '🌸', base: 'ㄏㄨㄚ', tone: 1, char: '花', level: 2 },
+        { emoji: '🐛', base: 'ㄔㄨㄥ', tone: 2, char: '蟲', level: 2 },
+        { emoji: '🌿', base: 'ㄘㄠ', tone: 3, char: '草', level: 2 },
+        { emoji: '❄️', base: 'ㄒㄩㄝ', tone: 3, char: '雪', level: 2 },
+        { emoji: '🎒', base: 'ㄕㄨ', tone: 1, char: '書', level: 2 },
+        { emoji: '✏️', base: 'ㄅㄧ', tone: 3, char: '筆', level: 2 },
+        { emoji: '📝', base: 'ㄗ', tone: 4, char: '字', level: 2 },
+        // Level 3 - Three-syllable
+        { emoji: '🏠', base: 'ㄓㄨ', tone: 4, char: '住', level: 3 },
+        { emoji: '🛏️', base: 'ㄔㄨㄤ', tone: 2, char: '床', level: 3 },
+        { emoji: '🪑', base: 'ㄓㄨㄛ', tone: 3, char: '椅', level: 3 },
+        { emoji: '🚪', base: 'ㄈㄨ', tone: 4, char: '父', level: 3 },
+        { emoji: '👩', base: 'ㄇㄨ', tone: 3, char: '母', level: 3 },
+        { emoji: '👦', base: 'ㄖ', tone: 2, char: '兒', level: 3 },
+        { emoji: '𖣂︎', base: 'ㄓ', tone: 1, char: '支', level: 3 },
+        { emoji: '🍽️', base: 'ㄔ', tone: 1, char: '吃', level: 3 },
+        { emoji: '🥄', base: 'ㄔ', tone: 3, char: '匙', level: 3 },
+        { emoji: '🥢', base: 'ㄎㄨㄞ', tone: 4, char: '筷', level: 3 },
+        { emoji: '🍚', base: 'ㄈㄢ', tone: 4, char: '飯', level: 3 },
+        { emoji: '🍜', base: 'ㄇㄧㄢ', tone: 3, char: '麵', level: 3 },
+        { emoji: '🥬', base: 'ㄕㄨ', tone: 1, char: '蔬', level: 3 },
+        { emoji: '🥕', base: 'ㄌㄨㄛ', tone: 2, char: '蘿', level: 3 },
+        { emoji: '🧅', base: 'ㄘㄨㄥ', tone: 1, char: '蔥', level: 3 },
+        { emoji: '🐔', base: 'ㄐㄧ', tone: 1, char: '雞', level: 3 },
+        { emoji: '🐄', base: 'ㄋㄧㄡ', tone: 2, char: '牛', level: 3 },
+        { emoji: '🐷', base: 'ㄓㄨ', tone: 1, char: '豬', level: 3 },
+        { emoji: '🦞', base: 'ㄒㄧㄚ', tone: 1, char: '蝦', level: 3 },
+        // Level 4 - Two-character words
+        { emoji: '🍎', base: 'ㄍㄨㄛ', tone: 3, char: '果', word: '蘋果', target: '果', level: 4 },
+        { emoji: '🍌', base: 'ㄒㄧㄤ', tone: 1, char: '香', word: '香蕉', target: '香', level: 4 },
+        { emoji: '🍊', base: 'ㄐㄩ', tone: 2, char: '橘', word: '橘子', target: '橘', level: 4 },
+        { emoji: '🍉', base: 'ㄒㄧ', tone: 1, char: '西', word: '西瓜', target: '西', level: 4 },
+        { emoji: '🍑', base: 'ㄊㄠ', tone: 2, char: '桃', word: '桃子', target: '桃', level: 4 },
+        { emoji: '🍓', base: 'ㄘㄠ', tone: 3, char: '草', word: '草莓', target: '草', level: 4 },
+        { emoji: '👨👩', base: 'ㄅㄚ', tone: 4, char: '爸', word: '爸媽', target: '爸', level: 4 },
+        { emoji: '🏠🚪', base: 'ㄐㄧㄚ', tone: 1, char: '家', word: '家門', target: '家', level: 4 },
+        { emoji: '🏫', base: 'ㄌㄠ', tone: 2, char: '老', word: '老師', target: '老', level: 4 },
+        { emoji: '📚', base: 'ㄕㄨ', tone: 1, char: '書', word: '書本', target: '書', level: 4 },
+        { emoji: '✏️', base: 'ㄅㄧ', tone: 3, char: '筆', word: '筆記', target: '筆', level: 4 },
+        { emoji: '📐', base: 'ㄔˇ', tone: 3, char: '尺', word: '尺子', target: '尺', level: 4 },
+        { emoji: '🎒', base: 'ㄕㄨ', tone: 1, char: '書', word: '書包', target: '書', level: 4 },
+        { emoji: '🖊️', base: 'ㄍㄞ', tone: 3, char: '蓋', word: '蓋子', target: '蓋', level: 4 },
+        { emoji: '🎓', base: 'ㄇㄠ', tone: 2, char: '帽', word: '帽子', target: '帽', level: 4 },
+        { emoji: '👔', base: 'ㄧ', tone: 1, char: '衣', word: '衣服', target: '衣', level: 4 },
+        { emoji: '👠', base: 'ㄒㄧㄝ', tone: 2, char: '鞋', word: '鞋子', target: '鞋', level: 4 },
+        { emoji: '🧤', base: 'ㄕㄡ', tone: 3, char: '手', word: '手套', target: '手', level: 4 },
+        { emoji: '🎨', base: 'ㄏㄨㄚ', tone: 4, char: '畫', word: '畫畫', target: '畫', level: 4 },
+        { emoji: '🎤', base: 'ㄔㄤ', tone: 4, char: '唱', word: '唱歌', target: '唱', level: 4 },
+        // Level 5 - Three-character words
+        { emoji: '🍎🍌🏪', base: 'ㄉㄧㄢ', tone: 4, char: '店', word: '水果店', target: '店', level: 5 },
+        { emoji: '🚒👨‍🚒', base: 'ㄒㄧㄠ', tone: 1, char: '消', word: '消防員', target: '消', level: 5 },
+        { emoji: '🏫📚', base: 'ㄒㄩㄝ', tone: 2, char: '學', word: '小學生', target: '學', level: 5 },
+        { emoji: '🚗🚕', base: 'ㄑㄧ', tone: 4, char: '汽', word: '汽車站', target: '汽', level: 5 },
+        { emoji: '🍚🍜', base: 'ㄘㄢ', tone: 1, char: '餐', word: '餐廳裡', target: '餐', level: 5 },
+        { emoji: '🏥👨‍⚕️', base: 'ㄧ', tone: 1, char: '醫', word: '醫院', target: '醫', level: 5 },
+        { emoji: '📖📚', base: 'ㄊㄨ', tone: 2, char: '圖', word: '圖書館', target: '圖', level: 5 },
+        { emoji: '🎂🎉', base: 'ㄕㄥ', tone: 1, char: '生', word: '生日會', target: '生', level: 5 },
+        { emoji: '⚽🏟️', base: 'ㄎㄜˋ', tone: 4, char: '課', word: '課程', target: '課', level: 5 },
+        { emoji: '🎮🕹️', base: 'ㄧㄡ', tone: 2, char: '遊', word: '遊戲室', target: '遊', level: 5 },
+        { emoji: '🎡🎪🎠', base: 'ㄌㄜ', tone: 4, char: '樂', word: '樂園裡', target: '樂', level: 5 },
+        { emoji: '🎢', base: 'ㄌㄧㄡ', tone: 2, char: '溜', word: '溜滑梯', target: '溜', level: 5 },
+        { emoji: '🌤️', base: 'ㄊㄧㄢ', tone: 1, char: '天', word: '天氣好', target: '天', level: 5 },
+        { emoji: '🌧️', base: 'ㄩ', tone: 3, char: '雨', word: '雨衣', target: '雨', level: 5 },
+        { emoji: '⛄', base: 'ㄏㄜ', tone: 2, char: '和', word: '和朋友', target: '和', level: 5 },
+        // Additional diverse questions for levels 1-5 to prevent repetition
+        { emoji: '🍂', base: 'ㄑㄧㄡ', tone: 2, char: '秋', level: 1 },
+        { emoji: '❄︎', base: 'ㄉㄨㄥ', tone: 1, char: '冬', level: 1 },
+        { emoji: '🌱', base: 'ㄔㄨㄣ', tone: 1, char: '春', level: 1 },
+        { emoji: '🌻', base: 'ㄒㄧㄚ', tone: 4, char: '夏', level: 1 },
+        { emoji: '👶🏻', base: 'ㄅㄠ', tone: 3, char: '寶', level: 2 },
+        { emoji: '🛣️', base: 'ㄌㄨ', tone: 4, char: '路', level: 2 },
+        { emoji: '🧑🏻', base: 'ㄊㄚ', tone: 1, char: '他', level: 2 },
+        { emoji: '🌍', base: 'ㄉㄧ', tone: 4, char: '地', level: 2 },
+        { emoji: '🧭', base: 'ㄅㄟ', tone: 3, char: '北', level: 2 },
+        { emoji: '⬇️', base: 'ㄋㄢ', tone: 2, char: '南', level: 2 },
+        { emoji: '⬅️', base: 'ㄒㄧ', tone: 1, char: '西', level: 2 },
+        { emoji: '➡️', base: 'ㄉㄨㄥ', tone: 1, char: '東', level: 2 },
+        // More three-character and two-character words
+        { emoji: '🍕', base: 'ㄆㄧ', tone: 1, char: '披', word: '披薩', target: '披', level: 5 },
+        { emoji: '🍔', base: 'ㄏㄢ', tone: 4, char: '漢', word: '漢堡', target: '漢', level: 5 },
+        { emoji: '🍟', base: 'ㄕㄨˇ', tone: 3, char: '薯', word: '薯條', target: '薯', level: 5 },
+        { emoji: '🍰', base: 'ㄉㄢ', tone: 4, char: '蛋', word: '蛋糕', target: '蛋', level: 5 },
+        { emoji: '🍪', base: 'ㄅㄧㄥ', tone: 3, char: '餅', word: '餅乾', target: '餅', level: 5 },
+        { emoji: '🎂', base: 'ㄉㄢ', tone: 4, char: '蛋', word: '蛋糕', target: '蛋', level: 5 },
+        { emoji: '☕', base: 'ㄎㄚ', tone: 1, char: '咖', word: '咖啡', target: '咖', level: 5 },
+        { emoji: '☕︎', base: 'ㄔㄚ', tone: 2, char: '茶', word: '茶飲', target: '茶', level: 5 }
+      ];
+
+      const getLevelConfig = () => {
+        if (level <= 5) return { type: 1, tones: [1, 2, 3, 4, 5] };
+        if (level <= 10) return { type: 2, tones: [1, 2, 3, 4, 5] };
+        if (level <= 15) return { type: 3, tones: [1, 2, 3, 4, 5] };
+        if (level <= 25) return { type: 4, tones: [1, 2, 3, 4, 5] };
+        return { type: 5, tones: [1, 2, 3, 4, 5] };
+      };
+
+      const getToneMarker = (tone) => {
+        const markers = { 1: '－', 2: 'ˊ', 3: 'ˇ', 4: 'ˋ', 5: '˙' };
+        return markers[tone] || '';
+      };
+
+      const generateOptions = (base, correctTone, availableTones) => {
+        return availableTones.map(t => ({
+          text: base + (t === 1 ? '' : getToneMarker(t)),
+          tone: t
+        })).sort(() => Math.random() - 0.5);
+      };
+
+      const playSound = (freq, dur) => {
+        try {
+          if (!audioContextRef.current) {
+            audioContextRef.current = new (window.AudioContext || window.webkitAudioContext)();
+          }
+          const ctx = audioContextRef.current;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.frequency.value = freq;
+          gain.gain.setValueAtTime(0.3, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + dur);
+          osc.start();
+          osc.stop(ctx.currentTime + dur);
+        } catch (e) {
+          console.log('Audio error');
+        }
+      };
+
+      const speak = (text, slow = false) => {
+        if ('speechSynthesis' in window) {
+          const u = new SpeechSynthesisUtterance(text);
+          u.lang = 'zh-TW';
+          u.rate = slow ? 0.7 : 0.9;
+          window.speechSynthesis.cancel();
+          window.speechSynthesis.speak(u);
+        }
+      };
+
+      const getQuestion = () => {
+        const config = getLevelConfig();
+        const pool = allQuestions.filter(q => q.level === config.type);
+        const available = pool.filter(q => !usedQuestions.includes(q.char));
+        return available.length > 0 
+          ? available[Math.floor(Math.random() * available.length)] 
+          : pool[Math.floor(Math.random() * pool.length)];
+      };
+
+      const startQuestion = () => {
+        const config = getLevelConfig();
+        const q = getQuestion();
+        const opts = generateOptions(q.base, q.tone, config.tones);
+        setFallingItem(q);
+        setCurrentOptions(opts);
+        setFallPosition(0);
+        setFeedback(null);
+        setShowHint(false);
+        setUsedQuestions([...usedQuestions, q.char]);
+        if (autoPlay) setTimeout(() => speak(q.word || q.char), 500);
+      };
+
+      useEffect(() => {
+        if (gameState !== 'playing' || !fallingItem) return;
+        const timer = setInterval(() => {
+          setFallPosition(p => {
+            if (p >= 70) {
+              setLives(lives - 1);
+              setScore(Math.max(0, score - 1));
+              playSound(200, 0.2);
+              if (lives - 1 <= 0) {
+                setGameState('gameover');
+                return p;
+              }
+              setTimeout(startQuestion, 1000);
+              return 0;
+            }
+            return p + 0.3;
+          });
+        }, 50);
+        return () => clearInterval(timer);
+      }, [gameState, fallingItem, lives, score]);
+
+      const checkAnswer = (opt) => {
+        if (!fallingItem || feedback) return;
+        
+        if (opt.tone === fallingItem.tone) {
+          playSound(523, 0.1);
+          setTimeout(() => playSound(659, 0.15), 100);
+          setScore(score + 3);
+          setFeedback({ type: 'correct', text: '太棒了!' });
+          speak('很好！');
+          
+          setTimeout(() => {
+            const next = questionCount + 1;
+            setQuestionCount(next);
+            
+            if (next >= 8) {
+              const nextLvl = level + 1;
+              if (nextLvl > maxLevel) setMaxLevel(nextLvl);
+              
+              if (nextLvl <= 50) {
+                setFeedback({ type: 'levelup', text: `Level ${level} 完成!` });
+                setTimeout(() => {
+                  setLevel(nextLvl);
+                  setQuestionCount(0);
+                  setLives(3);
+                  startQuestion();
+                }, 2000);
+              } else {
+                setGameState('win');
+              }
+            } else {
+              startQuestion();
+            }
+          }, 1500);
+        } else {
+          playSound(200, 0.2);
+          setLives(lives - 1);
+          setScore(Math.max(0, score - 1));
+          setToneStats(prev => ({ ...prev, [opt.tone]: prev[opt.tone] + 1 }));
+          
+          setWrongHistory(prev => [...prev, {
+            emoji: fallingItem.emoji,
+            char: fallingItem.char,
+            word: fallingItem.word,
+            target: fallingItem.target,
+            correctAnswer: fallingItem.base + (fallingItem.tone === 1 ? '' : getToneMarker(fallingItem.tone)),
+            correctTone: fallingItem.tone,
+            wrongAnswer: opt.text,
+            wrongTone: opt.tone
+          }]);
+          
+          setShowHint(true);
+          
+          const mostWrong = Object.entries(toneStats).sort((a, b) => b[1] - a[1])[0];
+          if (mostWrong && mostWrong[0] == opt.tone && toneStats[opt.tone] >= 2) {
+            speak(`你常把第${TONE_NAME[opt.tone]}聲搞混，我們慢慢念一次喔～`, true);
+            setTimeout(() => speak(fallingItem.word || fallingItem.char, true), 2500);
+          } else {
+            speak(`這是第${TONE_NAME[fallingItem.tone]}聲喔～`);
+            setTimeout(() => speak(fallingItem.word || fallingItem.char), 1500);
+          }
+          
+          setTimeout(() => setShowHint(false), 2500);
+          
+          if (lives - 1 <= 0) {
+            setTimeout(() => setGameState('gameover'), 1000);
+          } else {
+            setFeedback({ type: 'wrong', text: '再試試看' });
+            setTimeout(() => setFeedback(null), 1000);
+          }
+        }
+      };
+
+      const startGame = (fromLvl = 1) => {
+        setLevel(fromLvl);
+        setQuestionCount(0);
+        setScore(0);
+        setLives(3);
+        setUsedQuestions([]);
+        setToneStats({ 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 });
+        setWrongHistory([]);
+        setGameState('playing');
+        setTimeout(startQuestion, 100);
+      };
+
+      const resetGame = () => {
+        setLevel(1);
+        setQuestionCount(0);
+        setScore(0);
+        setLives(3);
+        setGameState('start');
+        setFallingItem(null);
+        setUsedQuestions([]);
+        setToneStats({ 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 });
+        setWrongHistory([]);
+      };
+
+      const getMostWrongTone = () => {
+        const sorted = Object.entries(toneStats).sort((a, b) => b[1] - a[1]);
+        return sorted[0] ? sorted[0][0] : '1';
+      };
+
+      return (
+        <div className="w-full h-screen bg-gradient-to-b from-blue-100 to-purple-100 flex flex-col items-center justify-center p-4">
+          {gameState === 'playing' && (
+            <div className="absolute top-4 left-4 right-4 flex justify-between items-center z-10">
+              <div className="bg-white rounded-lg px-4 py-2 shadow-lg">
+                <div className="text-sm text-gray-600">關卡</div>
+                <div className="text-2xl font-bold text-purple-600">Lv {level}</div>
+              </div>
+              <div className="bg-white rounded-lg px-4 py-2 shadow-lg">
+                <div className="text-sm text-gray-600">進度</div>
+                <div className="text-xl font-bold text-blue-600">{questionCount}/8</div>
+              </div>
+              <div className="bg-white rounded-lg px-4 py-2 shadow-lg">
+                <div className="text-sm text-gray-600">分數</div>
+                <div className="text-xl font-bold text-green-600">{score}</div>
+              </div>
+              <div className="bg-white rounded-lg px-4 py-2 shadow-lg flex gap-1">
+                {[1, 2, 3].map(i => (
+                  <div key={i} className={`text-xl ${i <= lives ? '' : 'opacity-30'}`}>❤️</div>
+                ))}
+              </div>
+              <button onClick={() => setAutoPlay(!autoPlay)} className="bg-white rounded-lg p-3 shadow-lg">
+                <span className={autoPlay ? 'text-green-500' : 'text-gray-400'}>🔊</span>
+              </button>
+            </div>
+          )}
+
+          {gameState === 'start' && (
+            <div className="text-center space-y-6 max-w-xl">
+              <h1 className="text-5xl font-bold text-purple-600">🎾 注音聲調學習</h1>
+              <p className="text-xl text-gray-700">看emoji，選對聲調!</p>
+              <button onClick={() => startGame(1)} className="bg-gradient-to-r from-purple-500 to-pink-500 text-white px-10 py-3 rounded-full text-xl font-bold shadow-lg hover:scale-105 transform transition">
+                開始遊戲 🚀
+              </button>
+              {maxLevel > 1 && (
+                <div className="space-y-3">
+                  <p className="text-lg font-semibold">選擇關卡:</p>
+                  <div className="grid grid-cols-5 gap-2">
+                    {[1, 2, 3, 4, 5].map(lvl => (
+                      <button 
+                        key={lvl} 
+                        onClick={() => startGame(lvl)} 
+                        disabled={lvl > maxLevel} 
+                        className={`px-4 py-2 rounded-lg font-bold ${lvl <= maxLevel ? 'bg-white text-purple-600 border-2 border-purple-300 hover:bg-purple-50' : 'bg-gray-200 text-gray-400 cursor-not-allowed'}`}
+                      >
+                        Lv {lvl}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+              <div className="bg-white rounded-lg p-4 shadow-lg text-left text-sm">
+                <h3 className="font-bold text-purple-600 mb-2">遊戲規則:</h3>
+                <ul className="space-y-1 text-gray-700">
+                  <li>• 每關8題，3條生命</li>
+                  <li>• 五個聲調: －(一聲) ˊ(二聲) ˇ(三聲) ˋ(四聲) ˙(輕聲)</li>
+                  <li>• Lv1-5: 單注音 | Lv6-10: 雙注音 | Lv11-15: 三注音</li>
+                  <li>• Lv16-25: 兩字詞 | Lv26-50: 三字詞</li>
+                </ul>
+              </div>
+            </div>
+          )}
+
+          {gameState === 'playing' && fallingItem && (
+            <div className="flex-1 w-full max-w-2xl flex flex-col items-center justify-center relative">
+              <div className="w-full h-full relative">
+                <div className="absolute left-1/2 transform -translate-x-1/2" style={{ top: `${fallPosition}%` }}>
+                  <div className="bg-white rounded-2xl p-6 shadow-2xl border-4 border-purple-300">
+                    <div className="text-7xl mb-2">{fallingItem.emoji}</div>
+                    {fallingItem.word ? (
+                      <div className="text-2xl font-bold text-gray-700">
+                        {fallingItem.word.split('').map((c, i) => (
+                          <span key={i} className={c === fallingItem.target ? 'text-purple-600 text-3xl underline decoration-4' : ''}>{c}</span>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="text-3xl font-bold text-gray-700">{fallingItem.char}</div>
+                    )}
+                    <button onClick={() => speak(fallingItem.word || fallingItem.char)} className="mt-2 bg-blue-100 rounded-full p-2 hover:bg-blue-200">
+                      🔊
+                    </button>
+                  </div>
+                </div>
+                {feedback && (
+                  <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 z-50">
+                    <div className={`text-4xl font-bold px-6 py-3 rounded-2xl shadow-2xl ${
+                      feedback.type === 'correct' ? 'bg-green-400 text-white animate-bounce' : 
+                      feedback.type === 'levelup' ? 'bg-yellow-400 text-white animate-bounce' : 
+                      'bg-orange-200 text-gray-700 animate-pulse'
+                    }`}>
+                      {feedback.text} 
+                      {feedback.type === 'correct' && ' ✨'}
+                      {feedback.type === 'levelup' && ' 🎉'}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {gameState === 'playing' && currentOptions.length > 0 && (
+            <div className="w-full max-w-3xl pb-8">
+              <div className="grid gap-3 grid-cols-5">
+                {currentOptions.map((opt, i) => (
+                  <button 
+                    key={i} 
+                    onClick={() => checkAnswer(opt)} 
+                    disabled={!!feedback} 
+                    className={`bg-gradient-to-t from-purple-500 to-purple-400 hover:from-purple-600 hover:to-purple-500 disabled:opacity-50 rounded-2xl py-6 px-3 text-white shadow-2xl hover:scale-105 transform transition border-4 ${
+                      showHint && opt.tone === fallingItem.tone ? 'border-yellow-400 from-yellow-500 to-yellow-400 animate-pulse' : 'border-white'
+                    }`}
+                  >
+                    <div className="text-3xl font-bold">{opt.text}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {gameState === 'gameover' && (
+            <div className="text-center space-y-6 max-w-3xl mx-auto">
+              <h2 className="text-4xl font-bold text-red-500">遊戲結束</h2>
+              <p className="text-xl">Lv {level} - 得分 {score}</p>
+              
+              {wrongHistory.length > 0 ? (
+                <div className="bg-white rounded-lg p-6 shadow-lg text-left max-h-96 overflow-y-auto">
+                  <h3 className="font-bold text-purple-600 mb-4 text-xl text-center">📊 學習報告</h3>
+                  
+                  <div className="bg-gradient-to-r from-red-50 to-orange-50 rounded-lg p-4 mb-4 border-l-4 border-red-400">
+                    <div className="grid grid-cols-2 gap-4 text-center">
+                      <div>
+                        <div className="text-sm text-gray-600">答錯題數</div>
+                        <div className="text-3xl font-bold text-red-500">{wrongHistory.length}</div>
+                      </div>
+                      <div>
+                        <div className="text-sm text-gray-600">常錯聲調</div>
+                        <div className="text-3xl font-bold text-orange-500">第{TONE_NAME[getMostWrongTone()]}聲</div>
+                      </div>
+                    </div>
+                  </div>
+                  
+                  <div className="space-y-3">
+                    {wrongHistory.map((record, idx) => (
+                      <div key={idx} className="bg-gray-50 rounded-lg p-4 border border-gray-200">
+                        <div className="flex items-center gap-3 mb-3">
+                          <div className="text-3xl">{record.emoji}</div>
+                          <div className="font-bold text-lg text-gray-800">
+                            {record.word || record.char}
+                            {record.target && <span className="text-purple-600 text-sm ml-2">(考:{record.target})</span>}
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2 text-sm">
+                          <div className="bg-green-50 rounded p-2 border border-green-200">
+                            <div className="text-gray-600 text-xs">✅ 正確答案</div>
+                            <div className="font-bold text-green-600 text-lg">{record.correctAnswer}</div>
+                            <div className="text-gray-500 text-xs">第{TONE_NAME[record.correctTone]}聲</div>
+                          </div>
+                          <div className="bg-red-50 rounded p-2 border border-red-200">
+                            <div className="text-gray-600 text-xs">❌ 回答為</div>
+                            <div className="font-bold text-red-600 text-lg">{record.wrongAnswer}</div>
+                            <div className="text-gray-500 text-xs">第{TONE_NAME[record.wrongTone]}聲</div>
+                          </div>
+                          <div className="bg-orange-50 rounded p-2 border border-orange-200">
+                            <div className="text-gray-600 text-xs">🎯 當題錯誤</div>
+                            <div className="text-gray-500 text-xs">正確：第{TONE_NAME[record.correctTone]}聲</div>
+                            <div className="text-gray-500 text-xs">選錯：第{TONE_NAME[record.wrongTone]}聲</div>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                  
+                  <div className="mt-4 pt-4 border-t">
+                    <h4 className="font-bold text-gray-700 mb-2">各聲調錯誤統計</h4>
+                    <div className="grid grid-cols-5 gap-2">
+                      {[1, 2, 3, 4, 5].map(t => (
+                        <div key={t} className={`rounded p-2 text-center ${toneStats[t] > 0 ? 'bg-red-100 border border-red-300' : 'bg-gray-50 border border-gray-200'}`}>
+                          <div className="text-sm font-semibold">{TONE_NAME[t]}聲</div>
+                          <div className={`text-xl font-bold ${toneStats[t] > 0 ? 'text-red-600' : 'text-gray-400'}`}>{toneStats[t]}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div className="bg-white rounded-lg p-8 shadow-lg text-center">
+                  <p className="text-2xl font-bold text-green-600 mb-4">完美通關！🎉</p>
+                  <p className="text-gray-600">沒有答錯任何題目</p>
+                </div>
+              )}
+              
+              <div className="flex gap-4">
+                <button onClick={resetGame} className="bg-gradient-to-r from-blue-500 to-cyan-500 text-white px-8 py-3 rounded-full text-lg font-bold shadow-lg hover:scale-105 transform transition">
+                  返回菜單
+                </button>
+                <button onClick={() => startGame(level)} className="bg-gradient-to-r from-purple-500 to-pink-500 text-white px-8 py-3 rounded-full text-lg font-bold shadow-lg hover:scale-105 transform transition">
+                  重新開始這關
+                </button>
+              </div>
+            </div>
+          )}
+
+          {gameState === 'win' && (
+            <div className="text-center space-y-6 max-w-2xl">
+              <h2 className="text-5xl font-bold text-yellow-500 animate-bounce">🏆 恭喜通關！</h2>
+              <p className="text-3xl font-bold text-purple-600">所有50關都已完成！</p>
+              <p className="text-2xl">最終得分: {score}</p>
+              
+              {wrongHistory.length > 0 && (
+                <div className="bg-white rounded-lg p-6 shadow-lg text-left">
+                  <h3 className="font-bold text-purple-600 mb-3 text-lg">📊 完整學習統計</h3>
+                  <div className="grid grid-cols-5 gap-3 mb-4">
+                    {[1, 2, 3, 4, 5].map(t => (
+                      <div key={t} className="bg-gradient-to-br from-purple-50 to-pink-50 rounded-lg p-4 text-center border-2 border-purple-200">
+                        <div className="text-sm font-semibold text-gray-700">第{TONE_NAME[t]}聲</div>
+                        <div className={`text-3xl font-bold ${toneStats[t] > 0 ? 'text-red-500' : 'text-green-500'}`}>
+                          {toneStats[t]}
+                        </div>
+                        <div className="text-xs text-gray-600">答錯</div>
+                      </div>
+                    ))}
+                  </div>
+                  
+                  {Object.values(toneStats).every(v => v === 0) ? (
+                    <div className="bg-green-100 rounded-lg p-4 text-center border-2 border-green-300">
+                      <p className="text-lg font-bold text-green-700">👏 完美成績！全部答對！</p>
+                    </div>
+                  ) : (
+                    <div className="bg-orange-100 rounded-lg p-4 text-center border-2 border-orange-300">
+                      <p className="text-sm text-orange-700 mb-2">需要加強:</p>
+                      <p className="font-bold text-lg text-orange-800">第{TONE_NAME[getMostWrongTone()]}聲 ({toneStats[getMostWrongTone()]}次)</p>
+                    </div>
+                  )}
+                </div>
+              )}
+              
+              <button onClick={resetGame} className="bg-gradient-to-r from-yellow-500 to-orange-500 text-white px-10 py-4 rounded-full text-2xl font-bold shadow-lg hover:scale-105 transform transition">
+                返回菜單
+              </button>
+            </div>
+          )}
+        </div>
+      );
+    };
+
+    ReactDOM.render(<ZhuyinGame />, document.getElementById('root'));
+  </script>
+</body>
+</html>
